@@ -1,0 +1,6 @@
+.env
+*.csv
+logs/
+data/processed/
+__pycache__/
+mlruns/
