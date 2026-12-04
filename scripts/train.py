@@ -15,7 +15,7 @@ os.environ.setdefault("GIT_PYTHON_REFRESH", "quiet")  # no git in the container:
 import mlflow
 import mlflow.sklearn
 import pandas as pd
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score, roc_auc_score
 from sklearn.pipeline import make_pipeline
@@ -31,13 +31,22 @@ def build_model(name, class_weight):
     if name == "logreg":
         # scaler inside the pipeline: features have very different scales
         return make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000, class_weight=cw))
-    return RandomForestClassifier(n_estimators=200, class_weight=cw, random_state=SEED, n_jobs=-1)
+    if name == "rf":
+        # many independent trees, each votes
+        return RandomForestClassifier(n_estimators=200, class_weight=cw, random_state=SEED, n_jobs=-1)
+    if name == "gb":
+        # trees built one after the other, each one corrects the errors of the previous ones
+        return HistGradientBoostingClassifier(class_weight=cw, random_state=SEED)
+    raise ValueError(f"unknown model: {name}")
+
+
+MODELS = ["logreg", "rf", "gb"]
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", default="data/processed", type=Path)
-    parser.add_argument("--model", default="logreg", choices=["logreg", "rf"])
+    parser.add_argument("--model", default="logreg", choices=MODELS)
     parser.add_argument("--class_weight", default="none", choices=["none", "balanced"])
     args = parser.parse_args()
 

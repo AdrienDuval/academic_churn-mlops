@@ -1,11 +1,12 @@
-# Groupe X – Predict Students' Dropout and Academic Success
+# Groupe 7 – Predict Students' Dropout and Academic Success
 
 **Membres et rôles :**
-- Adrien Duval – MLflow et orchestration (Docker, Airflow, DAG, register_if_better)
-- NOM DU COÉQUIPIER – Données et modèle (prepare_data.py, train.py)
+- CHUEMBOU MBAH Adrien Duval – Pipeline complet : Docker/Airflow, DAGs, suivi MLflow, champion/challenger, monitoring de la dérive, lot hebdomadaire
+- Abdelhadi JAZOULI – 3e modèle (gradient boosting), présentation ; mise en place des 2 premiers modèles avec LE Quang DAT
+- LE Quang DAT – Mise en place et comparaison des 2 premiers modèles (régression logistique, forêt aléatoire)
 
 **Lien de la vidéo :** _à compléter_
-**Lien du code (DagsHub) :** https://dagshub.com/AdrienDuval/academic_churn-mlops
+**Lien du code (GitHub) :** https://github.com/AdrienDuval/academic_churn-mlops (copie aussi sur DagsHub : https://dagshub.com/AdrienDuval/academic_churn-mlops)
 **Lien de l'interface MLflow (DagsHub) :** https://dagshub.com/AdrienDuval/academic_churn-mlops.mlflow
 
 ---
@@ -111,8 +112,13 @@ captures/                         captures d'écran (preuves)
   |---|---|---|---|---|---|
   | champion v1 (`logreg`) | 0,873 | 0,787 | **0,831** | **0,808** | 0,927 |
   | challenger `rf` | **0,881** | **0,881** | 0,729 | 0,798 | **0,931** |
+  | challenger `gb` (gradient boosting) | 0,877 | 0,811 | 0,803 | 0,807 | 0,930 |
 
-  **Décision de `register_if_better` :** F1 0,798 < 0,808 → **pas de nouvelle version**, le champion reste la régression logistique (version 1). La forêt aléatoire fait moins de fausses alertes, mais rate plus d'abandons (recall 0,73 contre 0,83) : pour notre problème, le champion actuel reste le meilleur choix.
+  **Décision de `register_if_better` :**
+  - `rf` : F1 0,798 < 0,808 → **pas de nouvelle version**. Moins de fausses alertes, mais rate plus d'abandons (recall 0,73 contre 0,83).
+  - `gb` : F1 0,807 < 0,808 → **pas de nouvelle version**. Très proche du champion, mais pas strictement meilleur.
+
+  Le champion reste la régression logistique (version 1) : c'est le modèle qui détecte le plus d'abandons, et le plus simple à expliquer.
 - **Bonus 1 – Monitoring de la dérive** : le DAG vérifie la dérive **avant** d'entraîner.
 
   ```

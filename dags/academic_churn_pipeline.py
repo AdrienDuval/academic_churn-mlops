@@ -24,8 +24,8 @@ RAW = f"{DATA}/{{{{ params.raw_file }}}}"  # file chosen in the Trigger form (Ji
         # defaults = setting retained after comparing runs in MLflow (v1 champion)
         "model": Param(
             "logreg",
-            enum=["logreg", "rf"],
-            description="Algorithm: logreg (logistic regression) or rf (random forest)",
+            enum=["logreg", "rf", "gb"],
+            description="Algorithm: logreg (logistic regression), rf (random forest) or gb (gradient boosting)",
         ),
         "class_weight": Param(
             "balanced",
