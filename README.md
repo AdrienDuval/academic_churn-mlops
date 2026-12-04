@@ -19,6 +19,10 @@ Un pipeline Airflow qui **prépare** les données, **entraîne** un modèle suiv
 prepare_data  ──►  train  ──►  register_if_better
 ```
 
+(Avec le bonus 1, deux tâches de contrôle de la dérive s'ajoutent avant, et une mise à jour de la référence après.)
+
+![Graph du DAG après une exécution](captures/02_airflow_graph.png)
+
 ---
 
 ## Données
@@ -62,6 +66,8 @@ Seul le réglage `class_weight` change entre les deux runs (régression logistiq
 **Réglage retenu : `class_weight = balanced`.**
 Il détecte **83 % des abandons au lieu de 74 %** (+9,5 points de recall), avec un F1 légèrement meilleur. En échange, un peu plus de fausses alertes.
 
+![Comparaison des 2 runs dans MLflow](captures/06_mlflow_compare.png)
+
 ---
 
 ## Champion / challenger
@@ -78,6 +84,18 @@ Il détecte **83 % des abandons au lieu de 74 %** (+9,5 points de recall), avec 
 
 **Pourquoi le 2e lancement ne crée pas de version :** mêmes données, même découpage (`seed=42`), même réglage → exactement le même F1. Égal n'est pas « meilleur », donc on ne remplit pas le registre avec une copie identique.
 
+**1er lancement** – le modèle devient champion :
+
+![Log de register_if_better, 1er lancement](captures/03_airflow_log_register_1.png)
+
+**2e lancement** – pas de nouvelle version :
+
+![Log de register_if_better, 2e lancement](captures/04_airflow_log_register_2.png)
+
+**Le modèle dans le registre**, avec l'alias `champion` :
+
+![academic_churn-model version 1 avec l'alias champion](captures/07_mlflow_model_champion.png)
+
 ---
 
 ## Comment lancer le projet
@@ -91,14 +109,19 @@ Il détecte **83 % des abandons au lieu de 74 %** (+9,5 points de recall), avec 
    ```
 4. Ouvrir http://localhost:8080 (`airflow` / `airflow`), activer `academic_churn_pipeline`, cliquer **Trigger**.
 
-Paramètres du formulaire : `raw_file` (fichier à traiter), `model` (`logreg` ou `rf`), `class_weight` (`balanced` ou `none`).
+Paramètres du formulaire : `raw_file` (fichier à traiter), `model` (`logreg`, `rf` ou `gb`), `class_weight` (`balanced` ou `none`).
+
+![Formulaire Déclencher avec les paramètres](captures/01_airflow_trigger_form.png)
 
 ```
-dags/academic_churn_pipeline.py   le DAG (3 tâches)
-scripts/prepare_data.py           préparation + contrôles
-scripts/train.py                  entraînement + suivi MLflow
-scripts/register_if_better.py     champion / challenger
-captures/                         captures d'écran (preuves)
+dags/academic_churn_pipeline.py       le pipeline (contrôle de dérive + 3 tâches + mise à jour de la référence)
+dags/academic_churn_weekly_batch.py   le lot hebdomadaire (génère un lot et lance le pipeline)
+scripts/prepare_data.py               préparation + contrôles
+scripts/train.py                      entraînement + suivi MLflow
+scripts/register_if_better.py         champion / challenger
+scripts/simulate_batch.py             fabrique un lot, avec ou sans dérive
+scripts/check_drift.py                détecte la dérive (test de Kolmogorov-Smirnov)
+captures/                             captures d'écran (preuves)
 ```
 
 ---
@@ -119,6 +142,9 @@ captures/                         captures d'écran (preuves)
   - `gb` : F1 0,807 < 0,808 → **pas de nouvelle version**. Très proche du champion, mais pas strictement meilleur.
 
   Le champion reste la régression logistique (version 1) : c'est le modèle qui détecte le plus d'abandons, et le plus simple à expliquer.
+
+  ![Log de register_if_better avec rf](captures/09_bonus3_log_register_rf.png)
+
 - **Bonus 1 – Monitoring de la dérive** : le DAG vérifie la dérive **avant** d'entraîner.
 
   ```
@@ -134,6 +160,18 @@ captures/                         captures d'écran (preuves)
   |---|---|---|
   | `batch_ok.csv` | 0/36 colonnes en dérive → `no_drift` | Entraînement **ignoré** (tâches en *skipped*) |
   | `batch_drift.csv` | Dérive sur **`Admission grade`** (ks = 0,578, p ≈ 0) → `drift` | **Réentraînement** : F1 0,788 < 0,808 → champion v1 conservé, la référence devient `batch_drift.csv` |
+
+  **Sans dérive** – les tâches après la porte sont ignorées :
+
+  ![Lot sans dérive : entraînement ignoré](captures/11_bonus1_no_drift_skipped.png)
+
+  **Avec dérive** – `check_drift` trouve la colonne modifiée :
+
+  ![Lot avec dérive : Admission grade détectée](captures/12_bonus1_drift_check_log.png)
+
+  **Le contrôle enregistré dans `academic_churn-monitoring`** :
+
+  ![Contrôle de dérive dans MLflow](captures/15_bonus1_monitoring_run_drift.png)
 
   **Production automatique chaque semaine** : un 2e DAG, `academic_churn_weekly_batch` (`@weekly`), joue le rôle du « monde extérieur ». Chaque lundi, `generate_batch` crée un nouveau lot à partir de la référence, avec une dérive tirée au hasard (1 semaine sur 2 sans dérive ; sinon `admission`, `tuition` ou `age`), puis `trigger_pipeline` lance `academic_churn_pipeline` sur ce lot. Le pipeline décide seul : dérive → réentraînement, sinon rien. `max_active_runs=1` empêche deux lancements de se marcher dessus (ils partagent `reference.csv`).
 
